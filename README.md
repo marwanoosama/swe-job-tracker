@@ -20,22 +20,3 @@ Automated multi-source job tracker tailored to Marwan Osama's Software Engineeri
 ```bash
 cd /home/marwan/job-tracker && git pull
 ```
-
-## Manual Commands
-Run a fresh scan right now:
-```bash
-/home/marwan/job-tracker/.venv/bin/python /home/marwan/job-tracker/tracker.py
-```
-
-Add a job manually (e.g., from LinkedIn):
-```bash
-/home/marwan/job-tracker/.venv/bin/python /home/marwan/job-tracker/add_job.py \
-  --company "Example Corp" \
-  --title "Backend Software Engineer (.NET)" \
-  --url "https://www.linkedin.com/jobs/view/123456" \
-  --location "Cairo, Egypt" \
-  --work-mode "Egypt (Hybrid)" \
-  --level "Junior / Entry" \
-  --source "LinkedIn" \
-  --stack ".NET, C#, PostgreSQL, Redis"
-```
