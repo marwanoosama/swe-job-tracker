@@ -13,6 +13,14 @@ Automated multi-source job tracker tailored to Marwan Osama's Software Engineeri
 - `add_job.py` — CLI helper to add any LinkedIn or external job URL manually without duplicates.
 - `jobs_db.json` — Persistent state database.
 
+## Automation (GitHub Actions CI)
+- `.github/workflows/hourly-tracker.yml` runs automatically at the top of every hour (`0 * * * *`) on GitHub Actions (`ubuntu-latest`, Cairo timezone), updates `jobs.xlsx` and `jobs_db.json`, writes a markdown summary in the Actions tab, and commits directly to `main` — even when your PC and Antigravity are closed.
+- You can also trigger an immediate run anytime from GitHub → **Actions** → **Hourly SWE Job Tracker** → **Run workflow**.
+- To grab the latest sheet on your PC:
+```bash
+cd /home/marwan/job-tracker && git pull
+```
+
 ## Manual Commands
 Run a fresh scan right now:
 ```bash

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-BASE_DIR = Path("/home/marwan/job-tracker")
+BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "jobs_db.json"
 XLSX_PATH = BASE_DIR / "jobs.xlsx"
 LOG_PATH = BASE_DIR / "tracker.log"

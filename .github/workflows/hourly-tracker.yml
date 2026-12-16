@@ -1,0 +1,85 @@
+name: Hourly SWE Job Tracker
+
+on:
+  schedule:
+    # Runs at the top of every hour (00:00, 01:00, ... UTC & Cairo time)
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: swe-job-tracker
+  cancel-in-progress: false
+
+jobs:
+  track-jobs:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Africa/Cairo
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run multi-source job tracker
+        id: run_tracker
+        run: |
+          python tracker.py > run_output.json
+          python - <<'EOF'
+          import json, os
+
+          data = json.load(open("run_output.json", encoding="utf-8"))
+          s = data["summary"]
+          new_jobs = data.get("top_new_jobs", [])
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"new_added={s['new_added']}\n")
+              out.write(f"total_db={s['total_db']}\n")
+              out.write(f"timestamp={s['timestamp']}\n")
+
+          lines = [
+              f"## Hourly SWE Job Tracker — {s['timestamp']} (Cairo)",
+              "",
+              f"- **Raw scanned:** {s['raw_fetched']} across {s['sources_ok']} sources ({s['source_errors']} errors)",
+              f"- **New opportunities added:** **{s['new_added']}**",
+              f"- **Total tracked in `jobs.xlsx`:** {s['total_db']}",
+              "",
+          ]
+          if new_jobs:
+              lines.append("### Top New Opportunities")
+              lines.append("| Score | Company | Role | Level | Work Mode | Stack | Link |")
+              lines.append("|---:|---|---|---|---|---|---|")
+              for j in new_jobs:
+                  stack = ", ".join(j.get("stack", []))
+                  lines.append(
+                      f"| {j['score']} | {j['company']} | {j['title']} | {j['level']} | {j['work_mode']} | {stack} | [Apply]({j['url']}) |"
+                  )
+          else:
+              lines.append("_No new opportunities discovered in this hourly run._")
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as sm:
+              sm.write("\n".join(lines) + "\n")
+          EOF
+
+      - name: Commit and push updated tracker
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add jobs.xlsx jobs_db.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(jobs): ${{ steps.run_tracker.outputs.timestamp }} (+${{ steps.run_tracker.outputs.new_added }} new, ${{ steps.run_tracker.outputs.total_db }} total)"
+            git push
+          else
+            echo "No changes to commit."
+          fi
