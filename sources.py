@@ -620,14 +620,13 @@ def _fetch_smartrecruiters_one(token: str) -> list[dict[str, Any]]:
     s = _session()
     jobs = []
     seen_ids = set()
-    # Query Egypt tech postings + general software/backend postings
+    # Query Egypt tech postings + general framework-agnostic software/backend postings
     queries = [
         {"country": "eg", "q": "software", "limit": 50},
         {"country": "eg", "q": "developer", "limit": 50},
         {"country": "eg", "q": "engineer", "limit": 50},
         {"q": "backend", "limit": 50},
-        {"q": ".net", "limit": 50},
-        {"q": "node", "limit": 50},
+        {"q": "software engineer", "limit": 50},
     ]
     for params in queries:
         r = s.get(

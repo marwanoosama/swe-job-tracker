@@ -101,14 +101,14 @@ def classify_level(title: str, description: str, min_years_exp: int | None) -> s
 def is_target_role(title: str) -> bool:
     t = f" {title.lower()} "
     if any(bad in t for bad in config.EXCLUDE_TITLE_KEYWORDS):
-        # Exception: allow if explicitly Software Engineer / Backend / .NET / Node.js in title
-        if not re.search(r"\b(software\s+engineer|backend|back-end|\.net|dotnet|node\.?js)\b", t):
+        # Exception: allow if explicitly Software Engineer / Backend in title
+        if not re.search(r"\b(software\s+engineer|software\s+developer|backend|back-end)\b", t):
             return False
     if any(good in t for good in config.INCLUDE_TITLE_KEYWORDS):
         return True
-    # Catch "Engineer" paired with relevant backend/dev words
+    # Catch "Engineer" paired with any backend/software engineering keywords
     if "engineer" in t and re.search(
-        r"\b(software|backend|back-end|full[\s-]*stack|api|web|distributed|cloud|platform|systems|dotnet|\.net|c#|node|typescript|javascript|c\+\+|application|product\s+engineer|founding\s+engineer)\b",
+        r"\b(software|backend|back-end|server[\s-]*side|full[\s-]*stack|api|web|distributed|cloud|platform|systems|infrastructure|microservices|application|product\s+engineer|founding\s+engineer|dotnet|\.net|c#|node|typescript|javascript|python|django|fastapi|golang|java|spring|kotlin|rust|php|laravel|ruby|rails|elixir|scala|c\+\+)\b",
         t,
     ):
         return True
@@ -152,8 +152,12 @@ def classify_location(location: str, remote_hint: bool, work_mode_hint: str, tit
             return "Remote (EMEA / MENA)"
         return "Remote (Worldwide)"
 
-    # Filter out country/region-locked remote listings that exclude Egypt
-    if US_STATE_RE.search(loc) or any(r in loc_l for r in config.RESTRICTED_REMOTE_REGIONS):
+    # Filter out country/region-locked remote listings that exclude Egypt (check both location and title)
+    if (
+        US_STATE_RE.search(loc)
+        or any(r in loc_l for r in config.RESTRICTED_REMOTE_REGIONS)
+        or any(r in title_l for r in ("north america", "us only", "usa only", "u.s. only", "canada only", "uk only", "latam"))
+    ):
         return None
 
     # Bare "Remote", "Flexible", or empty location on a remote board -> Remote (Global / Check)
@@ -165,35 +169,37 @@ def classify_location(location: str, remote_hint: bool, work_mode_hint: str, tit
 
 
 def score_and_extract_skills(job: dict[str, Any], level: str, work_mode: str) -> tuple[int, str, list[str]]:
-    """Compute a 0-100 match score tailored to Marwan's resumes."""
+    """Compute a 0-100 framework- & technology-agnostic SWE/Backend relevance score."""
     title = job.get("title", "")
     desc = job.get("description", "")
     tags_text = " ".join(str(t) for t in job.get("tags", []))
     full_text = f"{title} {tags_text} {desc}".lower()
     title_l = title.lower()
 
-    score = 40
+    score = 45
     matched: list[str] = []
 
-    primary_hits = 0
-    for skill, patterns in config.PRIMARY_SKILLS.items():
+    lang_hits = 0
+    for skill, patterns in config.BACKEND_LANGUAGES_FRAMEWORKS.items():
         if any(re.search(p, full_text, re.IGNORECASE) for p in patterns):
             matched.append(skill)
-            primary_hits += 1
-    score += min(primary_hits * 12, 36)
+            lang_hits += 1
+    score += min(lang_hits * 8, 24)
 
-    secondary_hits = 0
-    for skill, patterns in config.SECONDARY_SKILLS.items():
+    infra_hits = 0
+    for skill, patterns in config.BACKEND_INFRA_SKILLS.items():
         if any(re.search(p, full_text, re.IGNORECASE) for p in patterns):
             matched.append(skill)
-            secondary_hits += 1
-    score += min(secondary_hits * 4, 16)
+            infra_hits += 1
+    score += min(infra_hits * 4, 20)
 
-    # Title alignment bonus
-    if re.search(r"\b(backend|back-end|\.net|dotnet|c#|node\.?js|nestjs)\b", title_l):
-        score += 10
-    elif re.search(r"\b(software\s+engineer|software\s+developer|sde|full[\s-]*stack)\b", title_l):
-        score += 6
+    # Role alignment bonus (technology-agnostic)
+    if re.search(r"\b(backend|back-end|server[\s-]*side|distributed|api\s+engineer|platform\s+engineer)\b", title_l):
+        score += 12
+    elif re.search(r"\b(software\s+engineer|software\s+developer|software\s+development\s+engineer|sde|full[\s-]*stack)\b", title_l):
+        score += 9
+    elif re.search(r"\b(developer|engineer)\b", title_l):
+        score += 5
 
     # Location & level bonuses
     if work_mode.startswith("Egypt"):
@@ -530,11 +536,10 @@ def run_tracker() -> dict[str, Any]:
             rec["last_seen_ts"] = now_ts
             rec["missed_runs"] = 0
             rec["listing_state"] = "Open"
-            # Upgrade metadata if better info arrives
-            if score > rec.get("match_score", 0):
-                rec["match_score"] = score
-                rec["priority"] = priority
-                rec["matched_skills"] = matched_skills
+            # Refresh stack & score with current tech-agnostic scoring
+            rec["match_score"] = score
+            rec["priority"] = priority
+            rec["matched_skills"] = matched_skills
             if not rec.get("salary") and job.get("salary"):
                 rec["salary"] = job["salary"]
         else:
